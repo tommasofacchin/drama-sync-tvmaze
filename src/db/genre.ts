@@ -1,32 +1,37 @@
 // src/db/genre.ts
 import { supabase } from "../supabase/client";
 
-export type GenreRow = {
-  id?: number;   
-  name: string;  
-};
+const genreIds = new Map<string, number>();
 
-export type DramaGenreRow = {
-  drama_id: number;
-  genre_id: number;
-};
-
-export async function upsertGenre(row: GenreRow): Promise<number> {
+export async function genreId(name: string): Promise<number> {
+  const cached = genreIds.get(name);
+  if (cached) return cached;
   const { data, error } = await supabase
     .from("genre")
-    .upsert(row, { onConflict: "name" })
+    .upsert({ name }, { onConflict: "name" })
     .select("id")
     .single();
-
   if (error) throw error;
+  genreIds.set(name, data.id as number);
   return data.id as number;
 }
 
-export async function upsertDramaGenres(rows: DramaGenreRow[]) {
-  if (rows.length === 0) return;
+// Writes the genres of a drama and removes the ones TVmaze dropped.
+export async function replaceDramaGenres(dramaId: number, names: string[]) {
+  const clean = Array.from(new Set(names.map((n) => n.trim()).filter(Boolean)));
+  if (clean.length === 0) return;
+  const ids: number[] = [];
+  for (const name of clean) ids.push(await genreId(name));
+
   const { error } = await supabase
     .from("drama_genre")
-    .upsert(rows, { onConflict: "drama_id,genre_id" });
-
+    .upsert(ids.map((genre_id) => ({ drama_id: dramaId, genre_id })), { onConflict: "drama_id,genre_id" });
   if (error) throw error;
+
+  const { error: deleteError } = await supabase
+    .from("drama_genre")
+    .delete()
+    .eq("drama_id", dramaId)
+    .not("genre_id", "in", `(${ids.join(",")})`);
+  if (deleteError) throw deleteError;
 }

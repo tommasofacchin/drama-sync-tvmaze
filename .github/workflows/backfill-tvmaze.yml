@@ -1,0 +1,44 @@
+name: Backfill TVMaze (all K-dramas)
+
+# Run by hand from the Actions tab. Walks the whole TVmaze index and imports
+# every K-drama, old ones included. It saves its position, so if it stops
+# (time limit) just run it again until the log says it reached the end.
+
+on:
+  workflow_dispatch:
+    inputs:
+      from_page:
+        description: "Index page to start from (empty = carry on where it stopped, 0 = start over)"
+        required: false
+        default: ""
+
+concurrency:
+  group: tvmaze
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build
+
+      - name: Run backfill
+        run: npm run backfill
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          FROM_PAGE: ${{ inputs.from_page }}
+          MAX_MINUTES: 330
