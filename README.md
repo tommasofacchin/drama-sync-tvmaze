@@ -25,16 +25,21 @@ drama-sync-tvmaze/
 │  │  └─ client.ts        # TVMaze API client 
 │  ├─ db/
 │  │  ├─ drama.ts         # drama table mapping, upserts, K-drama check
+│  │  ├─ episode.ts       # episode table
 │  │  ├─ actor.ts         # actor table + drama_actor join helpers
 │  │  ├─ genre.ts         # genre + drama_genre helpers
 │  │  └─ syncState.ts     # last_since tracking per source
 │  ├─ jobs/
-│  │  └─ syncShows.ts     # main sync job
+│  │  ├─ syncShows.ts     # daily sync job
+│  │  ├─ backfill.ts      # one-off import of every K-drama
+│  │  └─ importShow.ts    # writes one drama with episodes and cast
 │  └─ supabase/
 │     └─ client.ts        # Supabase client setup
 ├─ .github/
 │  └─ workflows/
-│     └─ sync-tvmaze.yml  # scheduled GitHub Actions workflow
+│     ├─ sync-tvmaze.yml      # daily sync
+│     └─ backfill-tvmaze.yml  # one-off backfill, run by hand
+├─ sql/                       # migrations to run in Supabase
 ├─ package.json
 ├─ package-lock.json
 ├─ tsconfig.json
@@ -45,38 +50,42 @@ drama-sync-tvmaze/
 
 ## How the sync works
 
-1. Read the sync state for the `tvmaze_shows` source from the database.
-2. Call the TVMaze updates endpoint with `since = last_since` to get all show IDs that changed after that timestamp.
-3. Filter and sort the updates by timestamp.
-4. Process the first `BATCH_SIZE` entries in ascending order of timestamp:
-   - fetch full show details  
-   - map to the local `drama` schema  
-   - skip anything that is not a K‑drama  
-   - upsert the drama  
-   - upsert its genres and the `drama_genre` relations  
-   - fetch the show‑level cast, upsert actors and `drama_actor` relations  
-   - fetch all episodes for the show and, for each episode, fetch the guest cast  
-   - merge main cast and guest cast, deduplicate by person, and upsert any additional actors and `drama_actor` relations
-5. Track the maximum timestamp seen in the batch and persist it back to `sync_state` as the new `last_since`.
+**Daily sync** (`npm run sync`, workflow *Sync TVMaze*, every night):
+
+1. Read `last_since` for the `tvmaze_shows` source.
+2. Get every show TVmaze changed since then (`/updates/shows`), oldest change first.
+3. For each one, fetch the show (one call) and keep it only if it is a K-drama:
+   Korean language or a Korean network/platform, and type `Scripted`
+   (set `INCLUDED_TYPES=Scripted,Variety,Reality` to keep more).
+4. For K-dramas, fetch show + cast + episodes + seasons + alternative titles in **one** call,
+   then the guest cast with one call per season, and write:
+   drama, genres, episodes, main cast and guest cast (`is_guest`).
+   Episodes, cast and genres that TVmaze removed are removed here too.
+5. Save progress every 25 shows. A run that stops (time budget `MAX_MINUTES`,
+   errors) carries on from there next time; a show that failed is retried.
+
+**Backfill** (`npm run backfill`, workflow *Backfill TVMaze*, run by hand): walks the
+whole TVmaze show index (`/shows?page=N`) and imports every K-drama, old ones included.
+It saves the next page in `external_sync_state` (`tvmaze_index`), so you can run it
+again until the log says it reached the end. `FROM_PAGE=0` starts over.
+
+**Rate limit:** TVmaze allows at least 20 calls / 10 s per IP. All calls go through one
+queue (~18 calls / 10 s) and 429 / 5xx answers are retried with backoff.
 
 ---
 
-## Configuration
+## Setup
 
-The job expects database and API configuration to be provided via environment variables. 
+1. Run `sql/2026-12-04_more_drama_fields.sql` once in the Supabase SQL Editor.
+2. Repository secrets: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`.
+3. Optional env: `MAX_MINUTES`, `INCLUDED_TYPES`, `INCLUDE_GUEST_CAST=false`,
+   `TVMAZE_MIN_INTERVAL_MS`.
 
-- `SUPABASE_URL`
-- `SUPABASE_SERVICE_ROLE_KEY`
-- `BATCH_SIZE` (optional, defaults to `1000`)
+The scheduled workflow re-enables itself on every run, so GitHub does not switch it
+off after 60 days without commits.
 
-The database schema includes:
-
-- `drama`  
-- `actor`  
-- `drama_actor`  
-- `genre`  
-- `drama_genre`  
-- `sync_state` 
+`sql/optional_remove_non_dramas.sql` removes variety/talk/news shows imported by the
+old version. Run it only after the backfill, and read it first.
 
 ---
 

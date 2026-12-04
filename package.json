@@ -1,12 +1,14 @@
 {
   "name": "drama-sync-tvmaze",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "main": "dist/jobs/syncShows.js",
   "scripts": {
     "build": "tsc",
     "sync": "node dist/jobs/syncShows.js",
-    "dev:sync": "ts-node src/jobs/syncShows.ts"
+    "backfill": "node dist/jobs/backfill.js",
+    "dev:sync": "ts-node src/jobs/syncShows.ts",
+    "dev:backfill": "ts-node src/jobs/backfill.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.97.0",
