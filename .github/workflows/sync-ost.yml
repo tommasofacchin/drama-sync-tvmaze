@@ -1,0 +1,59 @@
+name: Sync OST (Deezer)
+
+# Finds each drama's official OST on Deezer and writes drama_ost_track.
+# Runs every night after Sync TVMaze; run it by hand to fill everything
+# the first time (it saves as it goes, so just run it again if it stops).
+
+on:
+  schedule:
+    - cron: "43 3 * * *"
+  workflow_dispatch:
+    inputs:
+      drama_ids:
+        description: "Only these drama ids, comma separated (empty = every drama that is due)"
+        required: false
+        default: ""
+      dry_run:
+        description: "Search and log only, write nothing"
+        type: boolean
+        default: false
+
+concurrency:
+  group: deezer
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write # only to keep this scheduled workflow enabled
+
+jobs:
+  ost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:ost
+
+      - name: Run OST sync
+        run: npm run ost
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          MAX_MINUTES: 50
+          OST_DRAMA_IDS: ${{ github.event.inputs.drama_ids }}
+          OST_DRY_RUN: ${{ github.event.inputs.dry_run }}
+
+      - name: Keep the schedule alive
+        if: always()
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/sync-ost.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
