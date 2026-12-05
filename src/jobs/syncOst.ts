@@ -7,6 +7,7 @@
 //   * airing or recent dramas (last 18 months): again every 7 days,
 //     because OST parts keep coming out while a drama airs;
 //   * older dramas: again every 120 days.
+// Albums found by search must also come out near the drama's dates.
 // Dramas marked 'verified' or 'hidden' in drama_ost_state are left alone,
 // except that hand-picked albums (deezer_album_ids) are always imported.
 //
@@ -15,7 +16,7 @@
 //   OST_DRY_RUN=true npm run ost   # search and log, write nothing
 
 import { searchAlbums, fetchAlbum, fetchAlbumTracks, deezerCalls, type DeezerAlbum } from "../deezer/client";
-import { pickAlbums, describeAlbum, isInstrumental, trackKey, type AlbumMatch } from "../ost/match";
+import { pickAlbums, matchAlbum, describeAlbum, inReleaseWindow, isInstrumental, trackKey, type AlbumMatch } from "../ost/match";
 import { readDramasForOst, readOstStates, saveOst, type OstDrama, type OstState, type OstTrackRow } from "../db/ost";
 
 const MAX_MINUTES = Number(process.env.MAX_MINUTES || 50);
@@ -50,12 +51,33 @@ function isDue(drama: OstDrama, state: OstState | undefined, now: number) {
   return age > (isRecent(drama, now) ? 7 : 120) * DAY;
 }
 
-async function findAlbums(drama: OstDrama): Promise<AlbumMatch[]> {
+async function findAlbums(drama: OstDrama): Promise<{ albums: AlbumMatch[]; results: number }> {
   const queries = [`${drama.title} OST`, `${drama.title} Original Soundtrack`];
   if (drama.original_title) queries.push(`${drama.original_title} OST`);
-  const results: DeezerAlbum[] = [];
-  for (const q of queries) results.push(...(await searchAlbums(q)));
-  return pickAlbums(results, { title: drama.title, originalTitle: drama.original_title });
+  const ref = { title: drama.title, originalTitle: drama.original_title };
+  const candidates = new Map<number, DeezerAlbum>();
+  let results = 0;
+  for (const q of queries) {
+    const found = await searchAlbums(q);
+    results += found.length;
+    for (const album of found) {
+      if (!candidates.has(album.id) && matchAlbum(album, ref)) candidates.set(album.id, album);
+    }
+  }
+
+  // Search results have no release date: read it, and drop albums released
+  // far from the drama's dates (another work with the same name).
+  const inWindow: DeezerAlbum[] = [];
+  for (const album of candidates.values()) {
+    const full = await fetchAlbum(album.id);
+    const season = matchAlbum(album, ref)?.season ?? null;
+    if (full && !inReleaseWindow(full.release_date, drama, season)) {
+      console.log(`    - skipped "${album.title}" [${album.id}], released ${full.release_date}`);
+      continue;
+    }
+    inWindow.push(full ? { ...album, release_date: full.release_date, label: full.label } : album);
+  }
+  return { albums: pickAlbums(inWindow, ref), results };
 }
 
 async function handPicked(ids: number[]): Promise<AlbumMatch[]> {
@@ -129,14 +151,16 @@ async function main() {
     const state = states.get(Number(drama.id));
     try {
       const override = hasOverride(state);
-      const albums = override ? await handPicked(state!.deezer_album_ids!) : await findAlbums(drama);
+      const search = override ? null : await findAlbums(drama);
+      const albums = override ? await handPicked(state!.deezer_album_ids!) : search!.albums;
       const tracks = await buildTracks(Number(drama.id), albums);
 
       // The job may replace tracks for 'auto' dramas and for hand-picked albums.
       let replace = override || !state || state.status === "auto";
-      // A search that finds nothing does not wipe tracks found before.
-      if (replace && !override && tracks.length === 0 && (state?.matched_tracks || 0) > 0) {
-        console.log(`  ~ ${drama.title}: nothing found this time, keeping the ${state!.matched_tracks} tracks found before`);
+      // A search where Deezer returns nothing at all (a hiccup) does not wipe
+      // tracks found before; albums rejected by the rules do.
+      if (replace && search && search.results === 0 && (state?.matched_tracks || 0) > 0) {
+        console.log(`  ~ ${drama.title}: Deezer returned nothing, keeping the ${state!.matched_tracks} tracks found before`);
         replace = false;
       }
 

@@ -88,8 +88,12 @@ searches the public Deezer API (no key) for each drama's official soundtrack and
 2. Keeps only official releases: the name before "OST" / "(Original Television Soundtrack)"
    must be exactly the drama title; covers, piano/live versions and cover-only artists are
    dropped (`src/ost/match.ts`, tested by `npm run test:ost`).
-3. Per season it imports the parts (Part 1, Pt. 2, specials) or, if there are none, the full album.
-4. Due dramas: never searched; airing or recent ones every 7 days; older ones every 120 days.
+3. Drops albums that say they come "from"/"of" another work (a platform like Netflix is fine)
+   and albums released outside the drama's window (6 months before the premiere to 2 years
+   after the end, 6 for later seasons), so "Lost" or "Anna" don't get a Western soundtrack.
+4. Per season it imports the parts (Part 1, Pt. 2, specials; the oldest when a part appears
+   twice) or, if there are none, the full album.
+5. Due dramas: never searched; airing or recent ones every 7 days; older ones every 120 days.
 
 Fix a match by hand in `drama_ost_state`: `status = 'hidden'` hides it in the app,
 `'verified'` stops the job from touching it, and `deezer_album_ids` (e.g. `'{319921697}'`)
