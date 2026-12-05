@@ -20,6 +20,7 @@ export type OstDrama = {
   original_title: string | null;
   status: string | null;
   premiered_date: string | null;
+  ended_date: string | null;
 };
 
 export type OstTrackRow = {
@@ -57,7 +58,7 @@ async function readAll<T>(table: string, columns: string): Promise<T[]> {
 }
 
 export function readDramasForOst(): Promise<OstDrama[]> {
-  return readAll<OstDrama>("drama", "id, title, original_title, status, premiered_date");
+  return readAll<OstDrama>("drama", "id, title, original_title, status, premiered_date, ended_date");
 }
 
 export async function readOstStates(): Promise<Map<number, OstState>> {

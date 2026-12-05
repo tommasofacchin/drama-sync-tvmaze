@@ -17,6 +17,8 @@ export type DeezerAlbum = {
   cover_medium?: string;
   nb_tracks?: number;
   record_type?: string; // album | ep | single | compile
+  release_date?: string; // only from /album/{id}
+  label?: string;
   artist?: DeezerArtist;
 };
 

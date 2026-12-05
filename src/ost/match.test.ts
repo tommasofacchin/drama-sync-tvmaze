@@ -2,7 +2,7 @@
 // Album titles taken from a real Deezer search (Dec 2026).
 
 import assert from "node:assert/strict";
-import { matchAlbum, pickAlbums } from "./match";
+import { matchAlbum, pickAlbums, inReleaseWindow } from "./match";
 import type { DeezerAlbum } from "../deezer/client";
 
 let id = 1;
@@ -47,6 +47,16 @@ const cases: Case[] = [
   [al("피아노로 다시 듣는 응답하라 1988 OST 베스트", "Five Sense", "album", 40), "Reply 1988", "응답하라 1988", false],
   [al("Reply 1988 10th Anniversary, Pt. 1 (Original Soundtrack)", "Park Bo Gum", "single", 1), "Reply 1988", null, false],
   [al("Queen Of Tears | Ost Album", "K-Drama Music", "album", 13), "Queen of Tears", null, false],
+  // same name, another work (first full run, Dec 2026)
+  [al("Glitch (Original Soundtrack from ACID Vynil)", "Various Artists", "album", 2), "Glitch", null, false],
+  [al("Running Man (Original Soundtrack of Running Man Philippines)", "Various Artists"), "Running Man", null, false],
+  [al("First Love Story (Original Soundtrack from the Webtoon Fight For My Way)", "Various Artists"), "A First Love Story", null, false],
+  [al("LEVEL UP (FROM \"PIT BABE THE SERIES 2\" ORIGINAL SOUND TRACK)", "Various Artists"), "Level Up", null, false],
+  [al("Traveler (旅行き者) [Opening Theme] [From \"Legend Of Glaive: Chapter 1 Prologue Original Soundtrack\"]", "X"), "Traveler", null, false],
+  [al("The Glory, Pt. 1 (Original Soundtrack from the Netflix Series)", "Various Artists"), "The Glory", null, true],
+  [al("Call It Love, Pt. 1 (Original Soundtrack from the Disney+ Original Series)", "A"), "Call It Love", null, true],
+  [al("What Comes After Love (Original Soundtrack from the Coupang Play Series)", "A", "album", 12), "What Comes After Love", null, true],
+  [al("Photo of My Mind (Crash Landing on You OST Part.6)", "Song Ga In"), "Crash Landing on You", null, true],
 ];
 
 let failed = 0;
@@ -73,6 +83,21 @@ const picked = pickAlbums(
 assert.deepEqual(picked.map((m) => m.part), [1, 2]);
 const onlyFull = pickAlbums([al("A Business Proposal OST", "Various Artists", "album", 35)], { title: "Business Proposal" });
 assert.equal(onlyFull.length, 1);
+
+// Same part twice in one season: keep the oldest release.
+const tb = pickAlbums(
+  [{ ...al("True Beauty Season 1, Part.1 (Original Soundtrack)", "B"), id: 617295541 }, { ...al("True Beauty, Pt. 1 (Original Television Soundtrack)", "A"), id: 317518527 }],
+  { title: "True Beauty" }
+);
+assert.deepEqual(tb.map((m) => m.album.id), [317518527]);
+
+// Release window: "Lost" (2021) is not the 2006-2010 American "Lost".
+assert.equal(inReleaseWindow("2007-05-01", { premiered_date: "2021-05-29", ended_date: "2021-07-18" }, null), false);
+assert.equal(inReleaseWindow("2021-04-23", { premiered_date: "2022-06-24", ended_date: "2022-07-08" }, null), false);
+assert.equal(inReleaseWindow("2021-06-10", { premiered_date: "2021-05-29", ended_date: "2021-07-18" }, null), true);
+assert.equal(inReleaseWindow("2021-03-01", { premiered_date: "2021-05-29", ended_date: null }, null), true);
+assert.equal(inReleaseWindow("2025-01-10", { premiered_date: "2020-03-17", ended_date: "2020-05-21" }, 2), true);
+assert.equal(inReleaseWindow(null, { premiered_date: "2020-03-17" }, null), true);
 
 if (failed) {
   console.error(`${failed} of ${cases.length} cases failed`);

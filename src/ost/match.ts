@@ -53,6 +53,12 @@ const EXCLUDED_ARTISTS = new Set(
     .map((s) => norm(s))
     .filter(Boolean)
 );
+// "Original Soundtrack from the Netflix Series" is fine; "from ACID Vynil",
+// "from the Webtoon ...", "from \"Pit Babe\"" or "Soundtrack of Running Man
+// Philippines" are another work with the same name.
+const PLATFORM = /(netflix|disney|coupang|prime\s*video|amazon|tving|wavve|apple\s*tv|kakao|viki|hulu|jtbc|tvn|sbs|kbs|mbc|ena|ocn)/i;
+const OTHER_WORK = /\b(?:from|of)\b\s+(?:the\s+)?(.{0,40})/i;
+
 const EXCLUDED_ARTIST_WORDS = /(piano|cover|music\s*box|orgel|lo-?fi|karaoke|lullaby|relax|study)/i;
 
 export function norm(s: string | null | undefined): string {
@@ -111,6 +117,12 @@ export function matchAlbum(album: DeezerAlbum, drama: DramaRef): AlbumMatch | nu
   const titleWithoutName = album.title.replace(parsed.name, " ");
   if (EXCLUDE.test(titleWithoutName)) return null;
 
+  // Only what follows the drama name: a song title before it may say "of".
+  const nameAt = album.title.indexOf(parsed.name);
+  const afterName = nameAt >= 0 ? album.title.slice(nameAt + parsed.name.length) : album.title;
+  const other = afterName.match(OTHER_WORK);
+  if (other && !PLATFORM.test(other[1])) return null;
+
   const artist = album.artist?.name || "";
   if (EXCLUDED_ARTISTS.has(norm(artist)) || EXCLUDED_ARTIST_WORDS.test(artist)) return null;
 
@@ -153,7 +165,16 @@ export function pickAlbums(results: DeezerAlbum[], drama: DramaRef): AlbumMatch[
   const picked: AlbumMatch[] = [];
   for (const group of bySeason.values()) {
     const parts = group.filter((m) => m.kind === "part");
-    picked.push(...(parts.length ? parts : group));
+    // Two releases called "Part 1" for the same season are usually a remake
+    // or a re-release: keep the oldest (lowest Deezer id).
+    const byPart = new Map<number, AlbumMatch>();
+    const rest: AlbumMatch[] = [];
+    for (const m of parts.length ? parts : group) {
+      if (m.part === null) { rest.push(m); continue; }
+      const prev = byPart.get(m.part);
+      if (!prev || m.album.id < prev.album.id) byPart.set(m.part, m);
+    }
+    picked.push(...byPart.values(), ...rest);
   }
   return picked.sort(
     (a, b) =>
@@ -161,6 +182,24 @@ export function pickAlbums(results: DeezerAlbum[], drama: DramaRef): AlbumMatch[
       (a.part ?? 999) - (b.part ?? 999) ||
       a.album.id - b.album.id
   );
+}
+
+// A drama's OST comes out from a few months before the premiere to a couple
+// of years after the end (later seasons can come years after). Albums outside
+// that window belong to another work with the same name ("Lost", "Anna").
+export function inReleaseWindow(
+  releaseDate: string | null | undefined,
+  drama: { premiered_date?: string | null; ended_date?: string | null },
+  season: number | null
+): boolean {
+  const release = releaseDate ? Date.parse(releaseDate) : NaN;
+  const premiered = drama.premiered_date ? Date.parse(drama.premiered_date) : NaN;
+  if (!Number.isFinite(release) || !Number.isFinite(premiered)) return true;
+  const ended = drama.ended_date ? Date.parse(drama.ended_date) : NaN;
+  const day = 24 * 3600 * 1000;
+  const start = premiered - 180 * day;
+  const end = (Number.isFinite(ended) ? Math.max(ended, premiered) : premiered) + (2 + (season && season > 1 ? 4 : 0)) * 365 * day;
+  return release >= start && release <= end;
 }
 
 export function isInstrumental(track: DeezerTrack): boolean {
