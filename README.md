@@ -23,21 +23,29 @@ drama-sync-tvmaze/
 ├─ src/
 │  ├─ tvmaze/
 │  │  └─ client.ts        # TVMaze API client 
+│  ├─ deezer/
+│  │  └─ client.ts        # Deezer API client (OST)
+│  ├─ ost/
+│  │  ├─ match.ts         # which Deezer albums are a drama's official OST
+│  │  └─ match.test.ts    # matching rules on real album titles
 │  ├─ db/
 │  │  ├─ drama.ts         # drama table mapping, upserts, K-drama check
 │  │  ├─ episode.ts       # episode table
 │  │  ├─ actor.ts         # actor table + drama_actor join helpers
 │  │  ├─ genre.ts         # genre + drama_genre helpers
+│  │  ├─ ost.ts           # drama_ost_state + drama_ost_track
 │  │  └─ syncState.ts     # last_since tracking per source
 │  ├─ jobs/
 │  │  ├─ syncShows.ts     # daily sync job
 │  │  ├─ backfill.ts      # one-off import of every K-drama
+│  │  ├─ syncOst.ts       # OST from Deezer
 │  │  └─ importShow.ts    # writes one drama with episodes and cast
 │  └─ supabase/
 │     └─ client.ts        # Supabase client setup
 ├─ .github/
 │  └─ workflows/
 │     ├─ sync-tvmaze.yml      # daily sync
+│     ├─ sync-ost.yml         # daily OST sync (Deezer)
 │     └─ backfill-tvmaze.yml  # one-off backfill, run by hand
 ├─ sql/                       # migrations to run in Supabase
 ├─ package.json
@@ -72,14 +80,33 @@ again until the log says it reached the end. `FROM_PAGE=0` starts over.
 **Rate limit:** TVmaze allows at least 20 calls / 10 s per IP. All calls go through one
 queue (~18 calls / 10 s) and 429 / 5xx answers are retried with backoff.
 
+**OST** (`npm run ost`, workflow *Sync OST (Deezer)*, every night after the TVmaze sync):
+searches the public Deezer API (no key) for each drama's official soundtrack and writes
+`drama_ost_track` (schema in `gyul-web/db.sql`, section 1b).
+
+1. Searches albums for "<title> OST", "<title> Original Soundtrack" and "<Korean title> OST".
+2. Keeps only official releases: the name before "OST" / "(Original Television Soundtrack)"
+   must be exactly the drama title; covers, piano/live versions and cover-only artists are
+   dropped (`src/ost/match.ts`, tested by `npm run test:ost`).
+3. Per season it imports the parts (Part 1, Pt. 2, specials) or, if there are none, the full album.
+4. Due dramas: never searched; airing or recent ones every 7 days; older ones every 120 days.
+
+Fix a match by hand in `drama_ost_state`: `status = 'hidden'` hides it in the app,
+`'verified'` stops the job from touching it, and `deezer_album_ids` (e.g. `'{319921697}'`)
+says exactly which Deezer albums to import on the next run.
+Run by hand with `drama_ids` to redo some dramas, or `dry_run` to only see the log.
+Deezer preview links expire, so the app asks Deezer for a fresh one on play.
+
 ---
 
 ## Setup
 
 1. Run `sql/2026-12-04_more_drama_fields.sql` once in the Supabase SQL Editor.
+   For the OST job, run `db.sql` from gyul-web too (it creates the OST tables).
 2. Repository secrets: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`.
 3. Optional env: `MAX_MINUTES`, `INCLUDED_TYPES`, `INCLUDE_GUEST_CAST=false`,
-   `TVMAZE_MIN_INTERVAL_MS`.
+   `TVMAZE_MIN_INTERVAL_MS`; for the OST job `OST_DRAMA_IDS`, `OST_DRY_RUN=true`,
+   `OST_EXCLUDED_ARTISTS`, `DEEZER_MIN_INTERVAL_MS`.
 
 The scheduled workflow re-enables itself on every run, so GitHub does not switch it
 off after 60 days without commits.
@@ -90,3 +117,4 @@ old version. Run it only after the backfill, and read it first.
 ---
 
  > Data and images are provided by [TVmaze.com](https://www.tvmaze.com) and are licensed under [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/).
+> OST data from [Deezer](https://www.deezer.com).
