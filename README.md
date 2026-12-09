@@ -34,11 +34,13 @@ drama-sync-tvmaze/
 │  │  ├─ actor.ts         # actor table + drama_actor join helpers
 │  │  ├─ genre.ts         # genre + drama_genre helpers
 │  │  ├─ ost.ts           # drama_ost_state + drama_ost_track
+│  │  ├─ images.ts        # drama_image + drama_image_state
 │  │  └─ syncState.ts     # last_since tracking per source
 │  ├─ jobs/
 │  │  ├─ syncShows.ts     # daily sync job
 │  │  ├─ backfill.ts      # one-off import of every K-drama
 │  │  ├─ syncOst.ts       # OST from Deezer
+│  │  ├─ syncImages.ts    # photo gallery from TVmaze
 │  │  └─ importShow.ts    # writes one drama with episodes and cast
 │  └─ supabase/
 │     └─ client.ts        # Supabase client setup
@@ -46,6 +48,7 @@ drama-sync-tvmaze/
 │  └─ workflows/
 │     ├─ sync-tvmaze.yml      # daily sync
 │     ├─ sync-ost.yml         # daily OST sync (Deezer)
+│     ├─ sync-images.yml      # daily photo gallery sync (TVmaze)
 │     └─ backfill-tvmaze.yml  # one-off backfill, run by hand
 ├─ sql/                       # migrations to run in Supabase
 ├─ package.json
@@ -101,15 +104,23 @@ says exactly which Deezer albums to import on the next run.
 Run by hand with `drama_ids` to redo some dramas, or `dry_run` to only see the log.
 Deezer preview links expire, so the app asks Deezer for a fresh one on play.
 
+**Images** (`npm run images`, workflow *Sync images (TVmaze)*, every night after the OST sync):
+reads each drama's photo gallery from TVmaze (`/shows/:id/images`, one call per drama) and
+writes `drama_image` (schema in `gyul-web/db.sql`, section 1c): backgrounds first, then posters
+and banners, at most 24 per drama (`IMAGES_MAX_PER_DRAMA`). Title logos are skipped.
+Never synced dramas first; airing or recent ones again every 14 days, older ones every 180.
+Hide a bad image with `drama_image.hidden = true`: the job keeps it hidden.
+Run by hand with `drama_ids` to redo some dramas.
+
 ---
 
 ## Setup
 
 1. Run `sql/2026-12-04_more_drama_fields.sql` once in the Supabase SQL Editor.
-   For the OST job, run `db.sql` from gyul-web too (it creates the OST tables).
+   For the OST and images jobs, run `db.sql` from gyul-web too (it creates their tables).
 2. Repository secrets: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`.
 3. Optional env: `MAX_MINUTES`, `INCLUDED_TYPES`, `INCLUDE_GUEST_CAST=false`,
-   `TVMAZE_MIN_INTERVAL_MS`; for the OST job `OST_DRAMA_IDS`, `OST_DRY_RUN=true`,
+   `TVMAZE_MIN_INTERVAL_MS`, `IMAGES_DRAMA_IDS`, `IMAGES_MAX_PER_DRAMA`; for the OST job `OST_DRAMA_IDS`, `OST_DRY_RUN=true`,
    `OST_EXCLUDED_ARTISTS`, `DEEZER_MIN_INTERVAL_MS`.
 
 The scheduled workflow re-enables itself on every run, so GitHub does not switch it

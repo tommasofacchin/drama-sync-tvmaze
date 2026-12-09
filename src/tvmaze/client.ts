@@ -150,6 +150,19 @@ export async function fetchSeasonEpisodesWithGuestCast(seasonId: number): Promis
   return (await get<TvmazeEpisode[]>(`/seasons/${seasonId}/episodes?embed=guestcast`)) ?? [];
 }
 
+export type TvmazeImageSize = { url: string; width?: number | null; height?: number | null };
+export type TvmazeShowImage = {
+  id: number;
+  type: string | null; // poster, banner, background, typography, or null
+  main: boolean;
+  resolutions: { original?: TvmazeImageSize; medium?: TvmazeImageSize };
+};
+
+// Every image of a show (posters, backgrounds, banners). Null if the show is gone.
+export async function fetchShowImages(id: number): Promise<TvmazeShowImage[] | null> {
+  return get<TvmazeShowImage[]>(`/shows/${id}/images`);
+}
+
 // Show index, 250 shows per page. Null once past the last page.
 export async function fetchShowIndexPage(page: number): Promise<TvmazeShow[] | null> {
   return get<TvmazeShow[]>(`/shows?page=${page}`);
