@@ -23,9 +23,12 @@ on:
         required: false
         default: ""
 
-# Same group as the TVmaze jobs: both write drama_actor.
+# Own group: it does not call TVmaze, and in the shared "tvmaze" group a
+# queued run would be cancelled by the next one that queues (GitHub keeps
+# only one pending run per group). Its rows never clash with TVmaze rows
+# (drama_actor.source).
 concurrency:
-  group: tvmaze
+  group: wikipedia
   cancel-in-progress: false
 
 permissions:
