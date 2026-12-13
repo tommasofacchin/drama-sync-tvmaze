@@ -2,13 +2,12 @@ name: Sync cast (Wikipedia)
 
 # Completes the cast of dramas TVmaze knows little about, from the Cast section
 # of their English Wikipedia article (drama_actor.source = 'wikipedia').
-# First time: run it by hand with dry_run and limit 50, look at the report,
-# then run it without dry_run. Once happy, uncomment the schedule so it runs
-# every night after the other syncs.
+# Runs every night at 04:37 UTC, after the other syncs. By hand: dry_run and
+# limit to try it on a few dramas, drama_ids for specific ones.
 
 on:
-  # schedule:
-  #   - cron: "37 4 * * *"
+  schedule:
+    - cron: "37 4 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
