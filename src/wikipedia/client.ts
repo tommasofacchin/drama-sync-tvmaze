@@ -166,3 +166,26 @@ export async function searchArticles(query: string, limit = 5): Promise<string[]
   )) as { query?: { search?: { title: string }[] } };
   return (body.query?.search ?? []).map((s) => s.title);
 }
+
+// TVmaze show id -> Korean label on Wikidata, only when it is in Hangul.
+export async function koreanLabelsByTvmazeId(tvmazeIds: number[]): Promise<Map<number, string>> {
+  const out = new Map<number, string>();
+  for (let i = 0; i < tvmazeIds.length; i += 200) {
+    const values = tvmazeIds.slice(i, i + 200).map((id) => `"${Number(id)}"`).join(" ");
+    const query = `
+      SELECT ?tv ?label WHERE {
+        VALUES ?tv { ${values} }
+        ?item wdt:P8600 ?tv; rdfs:label ?label.
+        FILTER(LANG(?label) = "ko")
+      }`;
+    const body = (await request(SPARQL, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/sparql-results+json" },
+      body: new URLSearchParams({ query }),
+    })) as { results: { bindings: { tv: { value: string }; label: { value: string } }[] } };
+    for (const b of body.results.bindings) {
+      if (/\p{Script=Hangul}/u.test(b.label.value)) out.set(Number(b.tv.value), b.label.value);
+    }
+  }
+  return out;
+}

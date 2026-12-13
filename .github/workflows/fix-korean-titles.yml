@@ -1,0 +1,40 @@
+name: Fix Korean titles
+
+# One-off: sets drama.original_title to the Hangul title where the old sync
+# stored the romanisation ("Eommachinguadeul" -> "엄마친구아들"). Run it by hand;
+# run it again if it reports that the time budget was reached.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only print what would change"
+        type: boolean
+        default: false
+
+concurrency:
+  group: tvmaze
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  titles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Fix Korean titles
+        run: npm run titles
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          MAX_MINUTES: 50
+          TITLES_DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}

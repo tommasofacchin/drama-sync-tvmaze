@@ -79,7 +79,8 @@ export async function replaceDramaActors(dramaId: number, rows: DramaActorRow[],
   if (rows.length === 0) return; // no cast returned: keep what we have
   const { error } = await supabase
     .from("drama_actor")
-    .upsert(rows, { onConflict: "drama_id,actor_id" });
+    // A row Wikipedia added for the same actor becomes a TVmaze row.
+    .upsert(rows.map((r) => ({ ...r, source: "tvmaze" })), { onConflict: "drama_id,actor_id" });
   if (error) throw error;
 
   const keep = rows.map((r) => r.actor_id).join(",");
@@ -94,6 +95,7 @@ export async function replaceDramaActors(dramaId: number, rows: DramaActorRow[],
   await removeWikiDuplicates(dramaId, names);
 }
 
+// Wikipedia rows of people TVmaze lists itself under another actor row.
 async function removeWikiDuplicates(dramaId: number, names: string[]) {
   if (names.length === 0) return;
   const { data, error } = await supabase

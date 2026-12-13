@@ -43,10 +43,22 @@ export function isKDrama(show: TvmazeShow): boolean {
   return korean && INCLUDED_TYPES.includes(type);
 }
 
+const HANGUL = /\p{Script=Hangul}/u;
+
+// The Korean title in Hangul. TVmaze often lists the romanisation first
+// ("Eommachinguadeul" before "엄마친구아들"), so only titles with Hangul count.
+export function koreanTitleFromAkas(akas: { name: string; country?: { code?: string | null } | null }[]): string | null {
+  const hangul = akas.filter((aka) => aka.name && HANGUL.test(aka.name));
+  const kr = hangul.find((aka) => aka.country?.code === "KR") ?? hangul[0];
+  return kr?.name.trim() ?? null;
+}
+
+export function hasHangul(text: string | null | undefined): boolean {
+  return !!text && HANGUL.test(text);
+}
+
 function koreanTitle(show: TvmazeShow): string | null {
-  const akas = show._embedded?.akas ?? [];
-  const kr = akas.find((aka) => aka.country?.code === "KR" && aka.name && aka.name !== show.name);
-  return kr?.name ?? null;
+  return koreanTitleFromAkas(show._embedded?.akas ?? []);
 }
 
 export function mapTvmazeShowToDramaRow(show: TvmazeShow): DramaRow {
