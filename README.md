@@ -57,8 +57,8 @@ drama-sync-tvmaze/
 │     ├─ sync-tvmaze.yml      # daily sync
 │     ├─ sync-ost.yml         # daily OST sync (Deezer)
 │     ├─ sync-images.yml      # daily photo gallery sync (TVmaze)
-│     ├─ sync-cast-wiki.yml   # cast from Wikipedia (by hand until the schedule is enabled)
-│     ├─ sync-actor-photos.yml # photos for Wikipedia actors (by hand until the schedule is enabled)
+│     ├─ sync-cast-wiki.yml   # cast from Wikipedia (nightly)
+│     ├─ sync-actor-photos.yml # photos for Wikipedia actors (nightly)
 │     ├─ fix-korean-titles.yml # one-off Korean title fix (by hand)
 │     └─ backfill-tvmaze.yml  # one-off backfill, run by hand
 ├─ sql/                       # migrations to run in Supabase

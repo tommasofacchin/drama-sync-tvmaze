@@ -1,14 +1,13 @@
 name: Actor photos (TVmaze)
 
 # Photos for actors added from Wikipedia: links each one to the same person on
-# TVmaze when exactly one South Korean person has that name. First time: run it
-# by hand with dry_run, look at the report, then without dry_run (it continues
-# where it stopped, about 5,000 actors per run). Once happy, uncomment the
-# schedule so new actors get their photo every night.
+# TVmaze when exactly one South Korean person has that name. Runs every night
+# at 05:07 UTC, right after the Wikipedia cast job, and continues where it
+# stopped (about 2,500 actors per run).
 
 on:
-  # schedule:
-  #   - cron: "07 5 * * *"
+  schedule:
+    - cron: "07 5 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -20,9 +19,12 @@ on:
         required: false
         default: "200"
 
-# Same group as the TVmaze jobs: same API rate limit, and all write actors.
+# Own group, so a queued run never cancels a queued TVmaze sync (GitHub keeps
+# only one pending run per group). It may overlap with the other TVmaze jobs,
+# so it calls TVmaze more slowly (TVMAZE_MIN_INTERVAL_MS) to stay together
+# under TVmaze's limit; 429 answers are retried anyway.
 concurrency:
-  group: tvmaze
+  group: actor-photos
   cancel-in-progress: false
 
 permissions:
@@ -51,6 +53,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           MAX_MINUTES: 50
+          TVMAZE_MIN_INTERVAL_MS: 1200
           PHOTO_DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
           PHOTO_LIMIT: ${{ github.event.inputs.limit || '0' }}
 
