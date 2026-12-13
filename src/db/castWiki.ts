@@ -101,19 +101,38 @@ export async function readExistingCast(): Promise<Map<number, ExistingCast>> {
 // TVmaze rows are never touched.
 export async function saveWikiCast(dramaId: number, actors: WikiActorInput[], cast: WikiCastRowInput[]): Promise<void> {
   const ids = new Map<string, number>();
+  // Keys the photo job merged into a TVmaze actor point to that actor.
   if (actors.length) {
     const { data, error } = await supabase
+      .from("actor_wiki_alias")
+      .select("wiki_key, actor_id")
+      .in("wiki_key", actors.map((a) => a.wiki_key));
+    if (error) throw error;
+    (data ?? []).forEach((r: { wiki_key: string; actor_id: number }) => ids.set(r.wiki_key, Number(r.actor_id)));
+  }
+  const toUpsert = actors.filter((a) => !ids.has(a.wiki_key));
+  if (toUpsert.length) {
+    const { data, error } = await supabase
       .from("actor")
-      .upsert(actors, { onConflict: "wiki_key" })
+      .upsert(toUpsert, { onConflict: "wiki_key" })
       .select("id, wiki_key");
     if (error) throw error;
     (data ?? []).forEach((r: { id: number; wiki_key: string }) => ids.set(r.wiki_key, Number(r.id)));
   }
 
+  // Never turn a TVmaze row into a Wikipedia one (merged actors can be both).
+  const { data: tvRows, error: tvError } = await supabase
+    .from("drama_actor")
+    .select("actor_id")
+    .eq("drama_id", dramaId)
+    .eq("source", "tvmaze");
+  if (tvError) throw tvError;
+  const onTvmaze = new Set((tvRows ?? []).map((r: { actor_id: number }) => Number(r.actor_id)));
+
   const rows = cast
     .map((c) => {
       const actorId = ids.get(c.wiki_key);
-      if (!actorId) return null;
+      if (!actorId || onTvmaze.has(actorId)) return null;
       return {
         drama_id: dramaId,
         actor_id: actorId,
@@ -124,7 +143,8 @@ export async function saveWikiCast(dramaId: number, actors: WikiActorInput[], ca
         source: "wikipedia",
       };
     })
-    .filter((r): r is NonNullable<typeof r> => r !== null);
+    .filter((r): r is NonNullable<typeof r> => r !== null)
+    .filter((r, i, all) => all.findIndex((o) => o.actor_id === r.actor_id) === i);
 
   if (rows.length) {
     const { error } = await supabase.from("drama_actor").upsert(rows, { onConflict: "drama_id,actor_id" });

@@ -47,6 +47,8 @@ drama-sync-tvmaze/
 │  │  ├─ syncOst.ts       # OST from Deezer
 │  │  ├─ syncImages.ts    # photo gallery from TVmaze
 │  │  ├─ syncCastWiki.ts  # missing cast from Wikipedia
+│  │  ├─ syncActorPhotos.ts # TVmaze photos for actors added from Wikipedia
+│  │  ├─ fixKoreanTitles.ts # one-off: Hangul titles instead of romanisations
 │  │  └─ importShow.ts    # writes one drama with episodes and cast
 │  └─ supabase/
 │     └─ client.ts        # Supabase client setup
@@ -56,6 +58,8 @@ drama-sync-tvmaze/
 │     ├─ sync-ost.yml         # daily OST sync (Deezer)
 │     ├─ sync-images.yml      # daily photo gallery sync (TVmaze)
 │     ├─ sync-cast-wiki.yml   # cast from Wikipedia (by hand until the schedule is enabled)
+│     ├─ sync-actor-photos.yml # photos for Wikipedia actors (by hand until the schedule is enabled)
+│     ├─ fix-korean-titles.yml # one-off Korean title fix (by hand)
 │     └─ backfill-tvmaze.yml  # one-off backfill, run by hand
 ├─ sql/                       # migrations to run in Supabase
 ├─ package.json
@@ -143,12 +147,29 @@ people TVmaze starts listing itself. To turn the Wikipedia cast off for one dram
 Every run writes `cast-wiki-report.csv` (artifact *cast-wiki-report*) and a table on the run
 page. Try it with `CAST_DRY_RUN=true CAST_LIMIT=50` first (the workflow's default inputs).
 
+**Actor photos** (`npm run photos`, workflow *Actor photos (TVmaze)*): actors added from
+Wikipedia have no photo, but many are on TVmaze, just not in that drama's TVmaze cast. The job
+searches TVmaze by name and links the actor only when exactly one South Korean person (or one
+with no country) has the same name; a birth year in the Wikipedia title ("born 1993") must agree
+with the TVmaze birthday (`src/wikipedia/personMatch.ts`, `npm run test:photos`). Linking brings
+the TVmaze photo, birthday and gender. If that person was already in the database from another
+drama, the two actors are merged (cast rows, follows and posts move over) and
+`actor_wiki_alias` makes the Wikipedia job write to the merged actor from then on. Actors with
+no clear match are tried again after 60 days (`PHOTO_RECHECK_DAYS`). Needs
+`sql/2026-12-13b_actor_photos.sql`.
+
+**Korean titles**: `original_title` is now the Hangul title only (TVmaze often lists the
+romanisation first). `npm run titles` (workflow *Fix Korean titles*) fixes the dramas imported
+before, from the TVmaze alternative titles and the Korean label on Wikidata; with no Hangul
+title anywhere the field becomes empty.
+
 ---
 
 ## Setup
 
 1. Run `sql/2026-12-04_more_drama_fields.sql` once in the Supabase SQL Editor, then
-   `sql/2026-12-13_wikipedia_cast.sql` (needed by the TVmaze sync too, from this version on).
+   `sql/2026-12-13_wikipedia_cast.sql` (needed by the TVmaze sync too, from this version on), then
+   `sql/2026-12-13b_actor_photos.sql`.
    For the OST and images jobs, run `db.sql` from gyul-web too (it creates their tables).
 2. Repository secrets: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`.
 3. Optional env: `MAX_MINUTES`, `INCLUDED_TYPES`, `INCLUDE_GUEST_CAST=false`,

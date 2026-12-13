@@ -1,0 +1,69 @@
+name: Actor photos (TVmaze)
+
+# Photos for actors added from Wikipedia: links each one to the same person on
+# TVmaze when exactly one South Korean person has that name. First time: run it
+# by hand with dry_run, look at the report, then without dry_run (it continues
+# where it stopped, about 5,000 actors per run). Once happy, uncomment the
+# schedule so new actors get their photo every night.
+
+on:
+  # schedule:
+  #   - cron: "07 5 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Look actors up and make the report only, write nothing"
+        type: boolean
+        default: true
+      limit:
+        description: "At most this many actors (0 = all)"
+        required: false
+        default: "200"
+
+# Same group as the TVmaze jobs: same API rate limit, and all write actors.
+concurrency:
+  group: tvmaze
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write # only to keep this scheduled workflow enabled
+
+jobs:
+  photos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build
+
+      - name: Run actor photos sync
+        run: npm run photos
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          MAX_MINUTES: 50
+          PHOTO_DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+          PHOTO_LIMIT: ${{ github.event.inputs.limit || '0' }}
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: actor-photos-report
+          path: actor-photos-report.csv
+          if-no-files-found: ignore
+
+      - name: Keep the schedule alive
+        if: always() && github.event_name == 'schedule'
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/sync-actor-photos.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}

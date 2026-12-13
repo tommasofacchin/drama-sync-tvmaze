@@ -167,3 +167,16 @@ export async function fetchShowImages(id: number): Promise<TvmazeShowImage[] | n
 export async function fetchShowIndexPage(page: number): Promise<TvmazeShow[] | null> {
   return get<TvmazeShow[]>(`/shows?page=${page}`);
 }
+
+export type TvmazeAka = { name: string; country?: Country };
+
+// Alternative titles of a show. Null if the show is gone.
+export async function fetchShowAkas(id: number): Promise<TvmazeAka[] | null> {
+  return get<TvmazeAka[]>(`/shows/${id}/akas`);
+}
+
+// People search: up to 10 results, best first.
+export async function searchPeople(name: string): Promise<TvmazePerson[]> {
+  const res = await get<{ score: number; person: TvmazePerson }[]>(`/search/people?q=${encodeURIComponent(name)}`);
+  return (res ?? []).map((r) => r.person);
+}
