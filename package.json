@@ -1,6 +1,6 @@
 {
   "name": "drama-sync-tvmaze",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "main": "dist/jobs/syncShows.js",
   "scripts": {
@@ -13,7 +13,10 @@
     "dev:ost": "ts-node src/jobs/syncOst.ts",
     "images": "node dist/jobs/syncImages.js",
     "dev:images": "ts-node src/jobs/syncImages.ts",
-    "test:ost": "ts-node src/ost/match.test.ts"
+    "cast": "node dist/jobs/syncCastWiki.js",
+    "dev:cast": "ts-node src/jobs/syncCastWiki.ts",
+    "test:ost": "ts-node src/ost/match.test.ts",
+    "test:cast": "ts-node src/wikipedia/cast.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.97.0",
