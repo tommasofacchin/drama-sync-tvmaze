@@ -55,7 +55,7 @@ export async function importShow(showId: number): Promise<ImportResult> {
       return actorId ? mapCastItemToDramaActorRow(dramaId, actorId, item, order, isGuest) : null;
     })
     .filter((r): r is NonNullable<typeof r> => r !== null);
-  await replaceDramaActors(dramaId, castRows);
+  await replaceDramaActors(dramaId, castRows, people.map(({ item }) => item.person.name));
 
   console.log(
     `  ✓ ${row.title}${row.original_title ? ` (${row.original_title})` : ""}: ` +

@@ -25,6 +25,10 @@ drama-sync-tvmaze/
 │  │  └─ client.ts        # TVMaze API client 
 │  ├─ deezer/
 │  │  └─ client.ts        # Deezer API client (OST)
+│  ├─ wikipedia/
+│  │  ├─ client.ts        # Wikidata + English Wikipedia API client
+│  │  ├─ cast.ts          # reads the Cast section of an article (no AI)
+│  │  └─ cast.test.ts     # parser checks
 │  ├─ ost/
 │  │  ├─ match.ts         # which Deezer albums are a drama's official OST
 │  │  └─ match.test.ts    # matching rules on real album titles
@@ -35,12 +39,14 @@ drama-sync-tvmaze/
 │  │  ├─ genre.ts         # genre + drama_genre helpers
 │  │  ├─ ost.ts           # drama_ost_state + drama_ost_track
 │  │  ├─ images.ts        # drama_image + drama_image_state
+│  │  ├─ castWiki.ts      # cast from Wikipedia + drama_cast_wiki_state
 │  │  └─ syncState.ts     # last_since tracking per source
 │  ├─ jobs/
 │  │  ├─ syncShows.ts     # daily sync job
 │  │  ├─ backfill.ts      # one-off import of every K-drama
 │  │  ├─ syncOst.ts       # OST from Deezer
 │  │  ├─ syncImages.ts    # photo gallery from TVmaze
+│  │  ├─ syncCastWiki.ts  # missing cast from Wikipedia
 │  │  └─ importShow.ts    # writes one drama with episodes and cast
 │  └─ supabase/
 │     └─ client.ts        # Supabase client setup
@@ -49,6 +55,7 @@ drama-sync-tvmaze/
 │     ├─ sync-tvmaze.yml      # daily sync
 │     ├─ sync-ost.yml         # daily OST sync (Deezer)
 │     ├─ sync-images.yml      # daily photo gallery sync (TVmaze)
+│     ├─ sync-cast-wiki.yml   # cast from Wikipedia (by hand until the schedule is enabled)
 │     └─ backfill-tvmaze.yml  # one-off backfill, run by hand
 ├─ sql/                       # migrations to run in Supabase
 ├─ package.json
@@ -112,16 +119,42 @@ Never synced dramas first; airing or recent ones again every 14 days, older ones
 Hide a bad image with `drama_image.hidden = true`: the job keeps it hidden.
 Run by hand with `drama_ids` to redo some dramas.
 
+**Cast from Wikipedia** (`npm run cast`, workflow *Sync cast (Wikipedia)*): TVmaze often
+lists only the two leads of a K-drama. For dramas with fewer than 10 people in the TVmaze
+cast (`CAST_BELOW`), this job reads the Cast section of the English Wikipedia article and
+adds the people TVmaze does not have, with `drama_actor.source = 'wikipedia'`. No AI and no
+key: the wikitext is parsed by `src/wikipedia/cast.ts` (`npm run test:cast`).
+
+1. Finds the article from the TVmaze id on Wikidata (P8600), or by a Wikipedia search that
+   is accepted only when the title matches and the article says "South Korean" and the
+   premiere year.
+2. Reads `* [[Actor]] as Character` lines under Main / Supporting / Special appearances
+   (special appearances become `is_guest`). Articles with the cast in a table are reported
+   as `unparsed`.
+3. Skips people TVmaze already has (same name, spelling aside: "Jung Hae-in" = "Jung Hae In").
+   Linked actors get their Wikidata item, so one actor is one row across dramas; unlinked
+   ones get one row per drama. These actors have no photo.
+4. Fetches 50 articles per call, one call per second. Due dramas: never checked; airing or
+   recent ones every 7 days; older ones every 90.
+
+The TVmaze sync only removes its own rows (`source = 'tvmaze'`) and drops Wikipedia rows of
+people TVmaze starts listing itself. To turn the Wikipedia cast off for one drama, set
+`drama_cast_wiki_state.hidden = true`: the next run removes its rows and leaves it alone.
+Every run writes `cast-wiki-report.csv` (artifact *cast-wiki-report*) and a table on the run
+page. Try it with `CAST_DRY_RUN=true CAST_LIMIT=50` first (the workflow's default inputs).
+
 ---
 
 ## Setup
 
-1. Run `sql/2026-12-04_more_drama_fields.sql` once in the Supabase SQL Editor.
+1. Run `sql/2026-12-04_more_drama_fields.sql` once in the Supabase SQL Editor, then
+   `sql/2026-12-13_wikipedia_cast.sql` (needed by the TVmaze sync too, from this version on).
    For the OST and images jobs, run `db.sql` from gyul-web too (it creates their tables).
 2. Repository secrets: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`.
 3. Optional env: `MAX_MINUTES`, `INCLUDED_TYPES`, `INCLUDE_GUEST_CAST=false`,
    `TVMAZE_MIN_INTERVAL_MS`, `IMAGES_DRAMA_IDS`, `IMAGES_MAX_PER_DRAMA`; for the OST job `OST_DRAMA_IDS`, `OST_DRY_RUN=true`,
-   `OST_EXCLUDED_ARTISTS`, `DEEZER_MIN_INTERVAL_MS`.
+   `OST_EXCLUDED_ARTISTS`, `DEEZER_MIN_INTERVAL_MS`; for the cast job `CAST_DRY_RUN=true`, `CAST_LIMIT`,
+   `CAST_DRAMA_IDS`, `CAST_BELOW`, `CAST_MAX_ADD`, `CAST_REPORT`, `WIKI_MIN_INTERVAL_MS`.
 
 The scheduled workflow re-enables itself on every run, so GitHub does not switch it
 off after 60 days without commits.
@@ -133,3 +166,4 @@ old version. Run it only after the backfill, and read it first.
 
  > Data and images are provided by [TVmaze.com](https://www.tvmaze.com) and are licensed under [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/).
 > OST data from [Deezer](https://www.deezer.com).
+> Extra cast from [Wikipedia](https://en.wikipedia.org), licensed under [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/); links from [Wikidata](https://www.wikidata.org) (CC0).

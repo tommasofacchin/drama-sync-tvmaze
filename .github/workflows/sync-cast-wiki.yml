@@ -1,0 +1,75 @@
+name: Sync cast (Wikipedia)
+
+# Completes the cast of dramas TVmaze knows little about, from the Cast section
+# of their English Wikipedia article (drama_actor.source = 'wikipedia').
+# First time: run it by hand with dry_run and limit 50, look at the report,
+# then run it without dry_run. Once happy, uncomment the schedule so it runs
+# every night after the other syncs.
+
+on:
+  # schedule:
+  #   - cron: "37 4 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Read Wikipedia and make the report only, write nothing"
+        type: boolean
+        default: true
+      limit:
+        description: "At most this many dramas (0 = all that are due)"
+        required: false
+        default: "50"
+      drama_ids:
+        description: "Only these drama ids, comma separated (empty = every drama that is due)"
+        required: false
+        default: ""
+
+# Same group as the TVmaze jobs: both write drama_actor.
+concurrency:
+  group: tvmaze
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write # only to keep this scheduled workflow enabled
+
+jobs:
+  cast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build
+
+      - name: Run Wikipedia cast sync
+        run: npm run cast
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          MAX_MINUTES: 50
+          # Scheduled runs have no inputs: they write, with no limit.
+          CAST_DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+          CAST_LIMIT: ${{ github.event.inputs.limit || '0' }}
+          CAST_DRAMA_IDS: ${{ github.event.inputs.drama_ids }}
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cast-wiki-report
+          path: cast-wiki-report.csv
+          if-no-files-found: ignore
+
+      - name: Keep the schedule alive
+        if: always() && github.event_name == 'schedule'
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/sync-cast-wiki.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}

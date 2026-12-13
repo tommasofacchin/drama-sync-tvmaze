@@ -1,6 +1,7 @@
 // src/db/actor.ts
 import { supabase } from "../supabase/client";
 import type { TvmazeCastItem, TvmazePerson } from "../tvmaze/client";
+import { normalizeName } from "../wikipedia/cast";
 
 export type ActorRow = {
   id?: number;
@@ -72,7 +73,9 @@ export async function upsertActors(rows: ActorRow[]): Promise<Map<number, number
 }
 
 // Writes the cast of a drama and removes people TVmaze no longer lists.
-export async function replaceDramaActors(dramaId: number, rows: DramaActorRow[]) {
+// Rows added from Wikipedia (source = 'wikipedia') are left alone, except the
+// ones TVmaze now lists itself (same name), which would be duplicates.
+export async function replaceDramaActors(dramaId: number, rows: DramaActorRow[], names: string[] = []) {
   if (rows.length === 0) return; // no cast returned: keep what we have
   const { error } = await supabase
     .from("drama_actor")
@@ -84,6 +87,31 @@ export async function replaceDramaActors(dramaId: number, rows: DramaActorRow[])
     .from("drama_actor")
     .delete()
     .eq("drama_id", dramaId)
+    .eq("source", "tvmaze")
     .not("actor_id", "in", `(${keep})`);
+  if (deleteError) throw deleteError;
+
+  await removeWikiDuplicates(dramaId, names);
+}
+
+async function removeWikiDuplicates(dramaId: number, names: string[]) {
+  if (names.length === 0) return;
+  const { data, error } = await supabase
+    .from("drama_actor")
+    .select("actor_id, actor(name)")
+    .eq("drama_id", dramaId)
+    .eq("source", "wikipedia");
+  if (error) throw error;
+  const tvmaze = new Set(names.map(normalizeName));
+  const dupes = ((data ?? []) as unknown as { actor_id: number; actor: { name: string } | null }[])
+    .filter((r) => r.actor?.name && tvmaze.has(normalizeName(r.actor.name)))
+    .map((r) => r.actor_id);
+  if (dupes.length === 0) return;
+  const { error: deleteError } = await supabase
+    .from("drama_actor")
+    .delete()
+    .eq("drama_id", dramaId)
+    .eq("source", "wikipedia")
+    .in("actor_id", dupes);
   if (deleteError) throw deleteError;
 }
