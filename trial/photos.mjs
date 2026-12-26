@@ -36,39 +36,15 @@ const II = { prop: 'imageinfo', iiprop: 'size|timestamp|extmetadata', iiextmetad
 const info = (f) => { const m = f.imageinfo?.[0]; if (!m) return null; const e = m.extmetadata || {}; return { id: `M${f.pageid}`, file: f.title.replace(/^File:/, ''), w: m.width, h: m.height, taken: day(e.DateTimeOriginal?.value), up: m.timestamp.slice(0, 10), by: text(e.Artist?.value).slice(0, 50), lic: text(e.LicenseShortName?.value) }; };
 const search = async (q) => ((await commons({ action: 'query', generator: 'search', gsrsearch: `${q} filetype:bitmap`, gsrnamespace: '6', gsrsort: 'create_timestamp_desc', gsrlimit: '40', ...II })).query?.pages || []).map(info).filter(Boolean);
 
-const byDate = new Map();
-for (let i = 0; i < ACTORS.length; i += 6) {
-  const rows = await sparql(`SELECT ?p ?d ?l ?cat (GROUP_CONCAT(DISTINCT ?a;separator="|") AS ?also) WHERE {
-    VALUES ?d { ${ACTORS.slice(i, i + 6).map(([, , d]) => `"${d}T00:00:00Z"^^xsd:dateTime`).join(' ')} }
-    VALUES ?job { wd:Q33999 wd:Q10800557 wd:Q10798782 wd:Q177220 wd:Q2259451 wd:Q4610556 }
-    ?p wdt:P569 ?d; wdt:P106 ?job; rdfs:label ?l. FILTER(LANG(?l)="en")
-    OPTIONAL { ?p wdt:P373 ?cat } OPTIONAL { ?p skos:altLabel ?a. FILTER(LANG(?a)="en") } } GROUP BY ?p ?d ?l ?cat`);
-  for (const r of rows) { const d = r.d.value.slice(0, 10); if (!byDate.has(d)) byDate.set(d, []); byDate.get(d).push({ q: r.p.value.split('/').pop(), name: r.l.value, also: r.also.value.split('|'), cat: r.cat?.value }); }
-}
-let newer = 0;
-for (const [id, name, born, photo] of ACTORS) {
-  const out = { id, name };
+const found = [...await search('deepcat:"Park Bo-gum"')].filter((f) => f.taken > '2016-10-23' && f.h > f.w && f.w >= 400 && !SEVERAL.test(f.file)).sort((a, b) => b.taken.localeCompare(a.taken)).slice(0, 8);
+const who = found.length ? (await commons({ action: 'wbgetentities', ids: found.map((f) => f.id).join('|') })).entities : {};
+for (const f of found) console.log('@@' + JSON.stringify({ bogum: f, depicts: (who[f.id]?.statements?.P180 || []).map((x) => x.mainsnak?.datavalue?.value?.id) }));
+const picks = JSON.parse(readFileSync(new URL('./picks.json', import.meta.url), 'utf8'));
+for (const [id, file] of Object.entries(picks)) {
   try {
-    const best = (byDate.get(born) || []).map((p) => ({ ...p, score: Math.max(...[p.name, ...p.also].filter(Boolean).map((n) => like(name, n))) })).sort((a, b) => b.score - a.score)[0];
-    // When TVmaze got the photo: it was taken that day or before, so anything later is surely newer.
-    const head = await fetch(photo, { method: 'HEAD', headers: { 'User-Agent': UA } });
-    const stamp = Date.parse(head.headers.get('last-modified') || '');
-    out.now = Number.isFinite(stamp) ? new Date(stamp).toISOString().slice(0, 10) : '';
-    if (!best || best.score < 0.5) { out.none = best ? `${best.name} ${best.score.toFixed(2)}` : 'nobody'; } else {
-      Object.assign(out, { q: best.q, wiki: best.name, score: +best.score.toFixed(2), cat: best.cat });
-      const all = new Map();
-      for (const f of await search(`haswbstatement:P180=${best.q}`)) all.set(f.id, f);
-      if (best.cat) for (const f of await search(`deepcat:"${best.cat}"`)) all.set(f.id, f);
-      out.seen = all.size;
-      let ok = [...all.values()].filter((f) => f.taken && out.now && f.taken > out.now && f.h > f.w && f.w >= 400 && !SEVERAL.test(f.file)).sort((a, b) => b.taken.localeCompare(a.taken)).slice(0, 20);
-      if (ok.length) {
-        const ent = (await commons({ action: 'wbgetentities', ids: ok.map((f) => f.id).join('|') })).entities;
-        ok = ok.filter((f) => { const who = ent[f.id]?.statements?.P180 || []; return who.length <= 1 || who.every((s) => s.mainsnak?.datavalue?.value?.id === best.q || s.rank === 'deprecated'); });
-      }
-      out.newer = ok.slice(0, 4).map(({ id: _, up, ...f }) => f);
-      if (out.newer.length) newer++;
-    }
-  } catch (error) { out.error = String(error.message).slice(0, 200); }
-  console.log('@@' + JSON.stringify(out));
+    const p = (await commons({ action: 'query', titles: `File:${file}`, prop: 'imageinfo|categories', cllimit: '30', iiprop: 'url|size|extmetadata', iiurlwidth: '330', iiextmetadatafilter: 'Artist|LicenseShortName|LicenseUrl|ImageDescription|Restrictions' })).query.pages[0];
+    const m = p.imageinfo?.[0]; const e = m?.extmetadata || {};
+    const r = m ? await fetch(m.thumburl, { headers: { 'User-Agent': UA } }) : null;
+    console.log('@@' + JSON.stringify({ id, file, ok: r?.status, bytes: r && (await r.arrayBuffer()).byteLength, thumb: m?.thumburl, by: text(e.Artist?.value).slice(0, 60), lic: text(e.LicenseShortName?.value), licUrl: e.LicenseUrl?.value, about: text(e.ImageDescription?.value).slice(0, 110), watch: (p.categories || []).map((c) => c.title.replace('Category:', '')).filter((c) => /delet|review|license|licence/i.test(c)) }));
+  } catch (error) { console.log('@@' + JSON.stringify({ id, file, error: error.message })); }
 }
-console.log(`@@TOTAL ${newer} of ${ACTORS.length} actors have a newer photo`);
