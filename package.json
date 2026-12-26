@@ -6,6 +6,7 @@
   "scripts": {
     "build": "tsc",
     "sync": "node dist/jobs/syncShows.js",
+    "people": "node dist/jobs/syncPeople.js",
     "backfill": "node dist/jobs/backfill.js",
     "dev:sync": "ts-node src/jobs/syncShows.ts",
     "dev:backfill": "ts-node src/jobs/backfill.ts",
@@ -16,6 +17,7 @@
     "cast": "node dist/jobs/syncCastWiki.js",
     "dev:cast": "ts-node src/jobs/syncCastWiki.ts",
     "test:ost": "ts-node src/ost/match.test.ts",
+    "test:people": "ts-node src/tvmaze/peopleUpdates.test.ts",
     "test:cast": "ts-node src/wikipedia/cast.test.ts",
     "photos": "node dist/jobs/syncActorPhotos.js",
     "titles": "node dist/jobs/fixKoreanTitles.js",

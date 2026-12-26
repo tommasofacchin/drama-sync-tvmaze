@@ -17,7 +17,7 @@ permissions:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
 
     steps:
       - uses: actions/checkout@v4
@@ -36,6 +36,15 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           MAX_MINUTES: 50
+
+      # Also when the step above failed: the two save their progress apart.
+      - name: Update changed actors
+        if: ${{ !cancelled() }}
+        run: npm run people
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          MAX_MINUTES: 10
 
       # GitHub turns off scheduled workflows in public repos after 60 days
       # without commits. Re-enabling it on every run keeps it alive.

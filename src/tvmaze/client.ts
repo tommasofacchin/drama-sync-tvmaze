@@ -175,6 +175,15 @@ export async function fetchShowAkas(id: number): Promise<TvmazeAka[] | null> {
   return get<TvmazeAka[]>(`/shows/${id}/akas`);
 }
 
+// Every person id with its last update (unix seconds).
+export async function fetchAllPeopleUpdates(): Promise<Record<string, number>> {
+  return (await get<Record<string, number>>("/updates/people")) ?? {};
+}
+
+export async function fetchPerson(id: number): Promise<TvmazePerson | null> {
+  return get<TvmazePerson>(`/people/${id}`);
+}
+
 // People search: up to 10 results, best first.
 export async function searchPeople(name: string): Promise<TvmazePerson[]> {
   const res = await get<{ score: number; person: TvmazePerson }[]>(`/search/people?q=${encodeURIComponent(name)}`);
