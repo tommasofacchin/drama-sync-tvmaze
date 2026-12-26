@@ -1,6 +1,7 @@
 // src/db/actor.ts
 import { supabase } from "../supabase/client";
 import type { TvmazeCastItem, TvmazePerson } from "../tvmaze/client";
+import type { KnownActor } from "../tvmaze/peopleUpdates";
 import { normalizeName } from "../wikipedia/cast";
 
 export type ActorRow = {
@@ -70,6 +71,28 @@ export async function upsertActors(rows: ActorRow[]): Promise<Map<number, number
     (data ?? []).forEach((r: { id: number; tvmaze_person_id: number }) => ids.set(r.tvmaze_person_id, r.id));
   }
   return ids;
+}
+
+// Every actor linked to a TVmaze person.
+export async function readTvmazeActors(): Promise<KnownActor[]> {
+  const PAGE = 1000;
+  const rows: KnownActor[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from("actor")
+      .select("id, tvmaze_person_id, photo_url, tvmaze_url")
+      .not("tvmaze_person_id", "is", null)
+      .order("id", { ascending: true })
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    rows.push(...((data ?? []) as KnownActor[]));
+    if (!data || data.length < PAGE) return rows;
+  }
+}
+
+export async function updateActorFromTvmaze(actorId: number, person: TvmazePerson): Promise<void> {
+  const { error } = await supabase.from("actor").update(mapTvmazePersonToActorRow(person)).eq("id", actorId);
+  if (error) throw error;
 }
 
 // Writes the cast of a drama and removes people TVmaze no longer lists.

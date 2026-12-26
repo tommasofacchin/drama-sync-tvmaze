@@ -43,6 +43,7 @@ drama-sync-tvmaze/
 │  │  └─ syncState.ts     # last_since tracking per source
 │  ├─ jobs/
 │  │  ├─ syncShows.ts     # daily sync job
+│  │  ├─ syncPeople.ts    # actors TVmaze changed (new photos), after the daily sync
 │  │  ├─ backfill.ts      # one-off import of every K-drama
 │  │  ├─ syncOst.ts       # OST from Deezer
 │  │  ├─ syncImages.ts    # photo gallery from TVmaze
@@ -85,6 +86,11 @@ drama-sync-tvmaze/
    Episodes, cast and genres that TVmaze removed are removed here too.
 5. Save progress every 25 shows. A run that stops (time budget `MAX_MINUTES`,
    errors) carries on from there next time; a show that failed is retried.
+
+**Changed actors** (`npm run people`, second step of the same workflow): the daily sync reads an
+actor again only when one of their dramas changes. This one gets the people TVmaze changed since
+the last run (`/updates/people`, saved as `tvmaze_people`) and reads again those we have, so a new
+photo, birthday or name arrives the night after. `PEOPLE_DRY_RUN=true` only reports.
 
 **Backfill** (`npm run backfill`, workflow *Backfill TVMaze*, run by hand): walks the
 whole TVmaze show index (`/shows?page=N`) and imports every K-drama, old ones included.
