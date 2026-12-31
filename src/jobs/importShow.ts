@@ -6,6 +6,8 @@
 import { fetchSeasonEpisodesWithGuestCast, fetchShowWithDetails, TvmazeCastItem } from "../tvmaze/client";
 import { isKDrama, mapTvmazeShowToDramaRow, upsertDrama } from "../db/drama";
 import { replaceDramaGenres } from "../db/genre";
+import { replaceTvmazeAliases } from "../db/alias";
+import { aliasNames } from "../tvmaze/aliases";
 import { mapTvmazeEpisodeToEpisodeRow, replaceEpisodes } from "../db/episode";
 import { mapCastItemToDramaActorRow, mapTvmazePersonToActorRow, replaceDramaActors, upsertActors } from "../db/actor";
 
@@ -22,6 +24,9 @@ export async function importShow(showId: number): Promise<ImportResult> {
   const dramaId = await upsertDrama(row);
 
   await replaceDramaGenres(dramaId, show.genres ?? []);
+
+  const akas = show._embedded?.akas;
+  if (akas) await replaceTvmazeAliases(dramaId, aliasNames(akas, [row.title, row.original_title]));
 
   const episodes = show._embedded?.episodes ?? [];
   await replaceEpisodes(

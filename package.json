@@ -21,6 +21,8 @@
     "test:cast": "ts-node src/wikipedia/cast.test.ts",
     "photos": "node dist/jobs/syncActorPhotos.js",
     "titles": "node dist/jobs/fixKoreanTitles.js",
+    "aliases": "node dist/jobs/syncAliases.js",
+    "test:aliases": "ts-node src/tvmaze/aliases.test.ts",
     "test:photos": "ts-node src/wikipedia/personMatch.test.ts"
   },
   "dependencies": {
