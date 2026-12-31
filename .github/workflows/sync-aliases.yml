@@ -1,0 +1,45 @@
+name: Sync alternative titles
+
+# One-off: saves the TVmaze alternative titles of the dramas already imported.
+# Run it by hand, first as a dry run. If it reports that the time budget was
+# reached, run it again with the drama id it prints.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only print what would be saved"
+        type: boolean
+        default: true
+      from_id:
+        description: "Resume from this drama id"
+        type: string
+        default: "0"
+
+concurrency:
+  group: tvmaze
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  aliases:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Sync alternative titles
+        run: npm run aliases
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          MAX_MINUTES: 50
+          ALIASES_DRY_RUN: ${{ github.event.inputs.dry_run }}
+          FROM_ID: ${{ github.event.inputs.from_id }}

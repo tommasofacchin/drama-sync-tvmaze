@@ -22,7 +22,8 @@ It daily pulls updated shows from the TVMaze API, filters for K‑dramas, and up
 drama-sync-tvmaze/
 ├─ src/
 │  ├─ tvmaze/
-│  │  └─ client.ts        # TVMaze API client 
+│  │  ├─ client.ts        # TVMaze API client 
+│  │  └─ aliases.ts       # which alternative titles the search uses
 │  ├─ deezer/
 │  │  └─ client.ts        # Deezer API client (OST)
 │  ├─ wikipedia/
@@ -37,6 +38,7 @@ drama-sync-tvmaze/
 │  │  ├─ episode.ts       # episode table
 │  │  ├─ actor.ts         # actor table + drama_actor join helpers
 │  │  ├─ genre.ts         # genre + drama_genre helpers
+│  │  ├─ alias.ts         # drama_alias: other names of a drama
 │  │  ├─ ost.ts           # drama_ost_state + drama_ost_track
 │  │  ├─ images.ts        # drama_image + drama_image_state
 │  │  ├─ castWiki.ts      # cast from Wikipedia + drama_cast_wiki_state
@@ -50,6 +52,7 @@ drama-sync-tvmaze/
 │  │  ├─ syncCastWiki.ts  # missing cast from Wikipedia
 │  │  ├─ syncActorPhotos.ts # TVmaze photos for actors added from Wikipedia
 │  │  ├─ fixKoreanTitles.ts # one-off: Hangul titles instead of romanisations
+│  │  ├─ syncAliases.ts   # one-off: alternative titles of dramas already imported
 │  │  └─ importShow.ts    # writes one drama with episodes and cast
 │  └─ supabase/
 │     └─ client.ts        # Supabase client setup
@@ -61,6 +64,7 @@ drama-sync-tvmaze/
 │     ├─ sync-cast-wiki.yml   # cast from Wikipedia (nightly)
 │     ├─ sync-actor-photos.yml # photos for Wikipedia actors (nightly)
 │     ├─ fix-korean-titles.yml # one-off Korean title fix (by hand)
+│     ├─ sync-aliases.yml     # one-off alternative titles (by hand)
 │     └─ backfill-tvmaze.yml  # one-off backfill, run by hand
 ├─ sql/                       # migrations to run in Supabase
 ├─ package.json
